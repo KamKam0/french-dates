@@ -1,4 +1,4 @@
-const moduleIndex = require('./src/index')
+const moduleIndex = require('./dist/index')
 
 let validationDatePostiveTest = moduleIndex.validationDate('01/01/2020')
 console.log('validationDatePostiveTest: ' + validationDatePostiveTest.etat)

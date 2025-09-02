@@ -2,10 +2,21 @@
   "name": "@kamkam1_0/french-dates",
   "version": "1.2.6",
   "description": "",
-  "main": "./src/index.js",
-  "keywords": ["dates", "france", "french", "feries", "vacances", "holidays", "validate"],
+  "main": "./dist/index.js",
+  "type": "module",
+  "types": "./dist/index.d.ts",
+  "keywords": [
+    "dates",
+    "france",
+    "french",
+    "feries",
+    "vacances",
+    "holidays",
+    "validate"
+  ],
   "scripts": {
-    "test": "echo \"erreur: no test specified\" && exit 1"
+    "build": "tsc",
+    "lint": "eslint . --ext .ts,.tsx"
   },
   "repository": {
     "type": "git",
@@ -20,6 +31,14 @@
   "dependencies": {
     "node-fetch": "^2.6.7",
     "@kamkam1_0/ms": "^1.0.7"
+  },
+  "devDependencies": {
+    "typescript": "^5.0.0",
+    "@types/node-fetch": "^2.6.0",
+    "@types/node": "^24.3.0",
+    "@typescript-eslint/eslint-plugin": "^8.39.1",
+    "@typescript-eslint/parser": "^8.39.1",
+    "eslint-define-config": "^2.1.0"
   },
   "engines": {
     "node": ">=16"
