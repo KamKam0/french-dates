@@ -58,3 +58,5 @@ moduleIndex.feries('metropole')
 })
 .catch(err => console.log('feriesNegativeTest: failed'))
 console.log()
+
+

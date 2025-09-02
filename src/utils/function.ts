@@ -1,71 +1,54 @@
-interface DateFirstWeekResult {
-    type: "plus" | "minus";
-    value: number;
-}
+import { DateFirstWeekCalculation } from "../types";
 
 /**
- * Calcule la date du premier jour de la première semaine d'une année
+ * Calcule la date du premier jour de la première semaine d'une année selon ISO 8601
  * @param year - L'année pour laquelle calculer la première semaine
  * @returns Date du premier jour de la première semaine
  */
-export function get_date_first_week(year: number): Date {
-    const first_day = new Date(`01 01 ${year}`).toString();
-    const first_day_name = first_day.split(" ")[0];
-    let minus: number = 0;
-    let plus: number = 0;
-    let action: boolean = false;
+export function getDateFirstWeek(year: number): Date {
+    const firstJanuary = new Date(year, 0, 1); // 1er janvier de l'année
+    const dayOfWeek = firstJanuary.getDay(); // 0 = dimanche, 1 = lundi, etc.
     
-    switch (first_day_name) {
-        case "Mon":
-            action = false;
-            minus = 0;
+    // Selon ISO 8601, la semaine 1 est la première semaine qui contient au moins 4 jours de la nouvelle année
+    // Le lundi est le premier jour de la semaine (jour 1)
+    
+    let daysToAdd = 0;
+    let daysToSubtract = 0;
+    
+    switch (dayOfWeek) {
+        case 0: // Dimanche
+            daysToAdd = 1; // Aller au lundi suivant
             break;
-        case "Tue":
-            action = true;
-            minus = 1;
+        case 1: // Lundi
+            daysToAdd = 0; // Déjà un lundi
             break;
-        case "Wed":
-            action = true;
-            minus = 2;
+        case 2: // Mardi
+            daysToSubtract = 1; // Revenir au lundi précédent
             break;
-        case "Thu":
-            action = true;
-            minus = 3;
+        case 3: // Mercredi
+            daysToSubtract = 2; // Revenir au lundi précédent
             break;
-        case "Fri":
-            action = true;
-            plus = 3;
+        case 4: // Jeudi
+            daysToSubtract = 3; // Revenir au lundi précédent
             break;
-        case "Sat":
-            action = true;
-            plus = 2;
+        case 5: // Vendredi
+            daysToAdd = 3; // Aller au lundi suivant
             break;
-        case "Sun":
-            action = true;
-            plus = 1;
+        case 6: // Samedi
+            daysToAdd = 2; // Aller au lundi suivant
             break;
     }
     
-    let def_date: string | DateFirstWeekResult;
-    if (action) {
-        if (plus > 0) {
-            def_date = { type: "plus", value: plus };
-        } else {
-            def_date = { type: "minus", value: minus };
-        }
-    } else {
-        def_date = `01 01 ${year}`;
+    const firstWeekDate = new Date(year, 0, 1);
+    
+    if (daysToAdd > 0) {
+        firstWeekDate.setDate(firstWeekDate.getDate() + daysToAdd);
+    } else if (daysToSubtract > 0) {
+        firstWeekDate.setDate(firstWeekDate.getDate() - daysToSubtract);
     }
     
-    if (typeof def_date === "object") {
-        if (def_date.type === "minus") {
-            def_date = `${31 - def_date.value} 12 ${year - 1}`;
-        } else {
-            const dayStr = (1 + def_date.value).toString().padStart(2, '0');
-            def_date = `${dayStr} 01 ${year}`;
-        }
-    }
-
-    const dateParts = def_date.split(" ");
-    return new Date(`${dateParts[2]}-${dateParts[1]}-${dateParts[0]}T00:00:00.000Z`);
+    return new Date(firstWeekDate.getFullYear(), firstWeekDate.getMonth(), firstWeekDate.getDate());
 }
+
+// Maintien de la compatibilité avec l'ancien nom
+export const get_date_first_week = getDateFirstWeek;

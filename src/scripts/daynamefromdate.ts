@@ -1,8 +1,9 @@
 import validateDate from "./validatedate";
+import { DayNameResult, DayConverter } from "../types";
 
-const converter: { [key: string]: string } = {
+const dayConverter: DayConverter = {
     "Mon": "Lundi",
-    "Tue": "Mardi",
+    "Tue": "Mardi", 
     "Wed": "Mercredi",
     "Thu": "Jeudi",
     "Fri": "Vendredi",
@@ -10,27 +11,47 @@ const converter: { [key: string]: string } = {
     "Sun": "Dimanche"
 };
 
-interface DayNameResult {
-    etat: boolean;
-    jour?: string;
-    erreur?: string;
-}
-
 /**
  * Récupère le nom du jour pour une date donnée
  * @param date - Date au format DD/MM/YYYY
  * @returns Objet contenant le nom du jour ou une erreur
  */
-const daynamefromdate = (date: string): DayNameResult => {
-    if (!date) return { etat: false, erreur: "Aucune date donnée" };
+const dayNameFromDate = (date: string): DayNameResult => {
+    if (!date) {
+        return { etat: false, erreur: "Aucune date fournie" };
+    }
     
     const validation = validateDate(date);
-    if (!validation.etat) return { etat: false, erreur: "Date invalide" };
+    if (!validation.etat) {
+        return { 
+            etat: false, 
+            erreur: validation.erreur || "Date invalide" 
+        };
+    }
     
-    const reversedDate = date.split("/").reverse().join("-");
-    const dayName = new Date(`${reversedDate}T02:00:00`).toUTCString().split(",")[0];
-    
-    return { etat: true, jour: converter[dayName] };
+    try {
+        const [day, month, year] = date.split("/");
+        const isoDate = `${year}-${month.padStart(2, '0')}-${day.padStart(2, '0')}`;
+        const dateObject = new Date(`${isoDate}T12:00:00.000Z`);
+        
+        if (isNaN(dateObject.getTime())) {
+            return { etat: false, erreur: "Impossible de créer un objet Date valide" };
+        }
+        
+        const dayNameEn = dateObject.toUTCString().split(",")[0];
+        const dayNameFr = dayConverter[dayNameEn];
+        
+        if (!dayNameFr) {
+            return { etat: false, erreur: "Nom du jour non trouvé" };
+        }
+        
+        return { etat: true, jour: dayNameFr };
+    } catch (error) {
+        return { 
+            etat: false, 
+            erreur: `Erreur lors du traitement de la date: ${error instanceof Error ? error.message : 'Erreur inconnue'}` 
+        };
+    }
 };
 
-export default daynamefromdate;
+export default dayNameFromDate;

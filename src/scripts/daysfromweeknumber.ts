@@ -1,7 +1,8 @@
-import { get_date_first_week } from "../utils/function";
+import { getDateFirstWeek } from "../utils/function";
 import dayNameFromDate from "./daynamefromdate";
+import { DaysFromWeekResult, MonthConverter } from "../types";
 
-const convertermonths: { [key: string]: string } = {
+const monthConverter: MonthConverter = {
     "Jan": "01",
     "Feb": "02",
     "Mar": "03",
@@ -16,59 +17,86 @@ const convertermonths: { [key: string]: string } = {
     "Dec": "12",
 };
 
-interface DaysFromWeekResult {
-    etat: boolean;
-    jours?: [string, string][];
-    erreur?: string;
-}
+/**
+ * Valide les paramètres d'entrée
+ * @param week - Numéro de la semaine
+ * @param year - Année
+ * @returns Message d'erreur ou null si valide
+ */
+const validateInputs = (week: number, year: number): string | null => {
+    if (typeof week !== "number" || !Number.isInteger(week) || week < 1 || week > 53) {
+        return "Le numéro de semaine doit être un entier entre 1 et 53";
+    }
+    
+    if (typeof year !== "number" || !Number.isInteger(year) || year < 1000 || year > 9999) {
+        return "L'année doit être un entier à 4 chiffres";
+    }
+    
+    return null;
+};
+
+/**
+ * Transforme un timestamp en date formatée avec nom du jour
+ * @param timestamp - Timestamp à transformer
+ * @returns Tuple [date formatée, nom du jour]
+ */
+const transformTimestampToDate = (timestamp: number): [string, string] => {
+    const date = new Date(timestamp);
+    const utcString = date.toUTCString();
+    const parts = utcString.split(" ");
+    
+    const day = parts[1];
+    const monthEn = parts[2];
+    const year = parts[3];
+    
+    const month = monthConverter[monthEn];
+    if (!month) {
+        return [`${day}/01/${year}`, ""];
+    }
+    
+    const formattedDate = `${day}/${month}/${year}`;
+    const dayResult = dayNameFromDate(formattedDate);
+    
+    return [formattedDate, dayResult.jour || ""];
+};
 
 /**
  * Récupère les jours d'une semaine donnée
- * @param week - Numéro de la semaine
- * @param year - Année
+ * @param week - Numéro de la semaine (1-53)
+ * @param year - Année (format YYYY)
  * @returns Objet contenant les jours de la semaine ou une erreur
  */
-const daysfromweeknumber = (week: number, year: number): DaysFromWeekResult => {
-    if (typeof week !== "number" || Number(week) < 1) {
-        return { etat: false, erreur: "Le numéro de semaine n'est pas un number" };
-    }
-    if (typeof year !== "number" || Number(year) < 1) {
-        return { etat: false, erreur: "Le numéro d'année n'est pas un number" };
-    }
-    if (String(year).length !== 4 || isNaN(year)) {
-        return { etat: false, erreur: "Année invalide" };
+const daysFromWeekNumber = (week: number, year: number): DaysFromWeekResult => {
+    const validationError = validateInputs(week, year);
+    if (validationError) {
+        return { etat: false, erreur: validationError };
     }
 
-    const transform = (date: number | string): [string, string] => {
-        let dateStr: string;
-        if (typeof date === "number") {
-            dateStr = new Date(date).toUTCString();
-        } else {
-            dateStr = date;
+    try {
+        const millisecondsPerDay = 1000 * 60 * 60 * 24;
+        const millisecondsPerWeek = millisecondsPerDay * 7;
+        
+        // Date du premier jour de la première semaine de l'année
+        const firstWeekDate = getDateFirstWeek(year);
+        
+        // Calcul de la date de début de la semaine demandée
+        const weekStartTimestamp = firstWeekDate.getTime() + (millisecondsPerWeek * (week - 1));
+        
+        const days: [string, string][] = [];
+        
+        // Génération des 7 jours de la semaine
+        for (let i = 0; i < 7; i++) {
+            const dayTimestamp = weekStartTimestamp + (millisecondsPerDay * i);
+            days.push(transformTimestampToDate(dayTimestamp));
         }
         
-        const day = dateStr.split(" ")[1];
-        const month = convertermonths[dateStr.split(" ")[2]];
-        const yearStr = dateStr.split(" ")[3];
-        const formattedDate = `${day}/${month}/${yearStr}`;
-        
-        const dayResult = dayNameFromDate(formattedDate);
-        return [formattedDate, dayResult.jour || ''];
-    };
-
-    const baseday = 1000 * 60 * 60 * 24;
-    const baseweek = baseday * 7 * (week - 1);
-    const first_date = get_date_first_week(year);
-    const basedate = Date.parse(first_date.toString()) + baseweek;
-    
-    const days: [string, string][] = [];
-    days.push(transform(basedate));
-    
-    for (let i = 1; i < 7; i++) {
-        days.push(transform(basedate + (baseday * i)));
+        return { etat: true, jours: days };
+    } catch (error) {
+        return { 
+            etat: false, 
+            erreur: `Erreur lors du calcul des jours: ${error instanceof Error ? error.message : 'Erreur inconnue'}` 
+        };
     }
-    
-    return { etat: true, jours: days };
 };
 
-export default daysfromweeknumber;
+export default daysFromWeekNumber;

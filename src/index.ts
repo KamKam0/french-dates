@@ -11,20 +11,27 @@ export const joursMois: MoisInfo[] = config.maxMois;
 // Import des modules (après les exports pour éviter les dépendances circulaires)
 import feries from "./scripts/feries";
 import vacances from "./scripts/vacances";
-import numeroSemaine from "./scripts/weeknumber";
-import validationDate from "./scripts/validatedate";
-import joursDeSemaine from "./scripts/daysfromweeknumber";
-import nomDuJour from "./scripts/daynamefromdate";
-import jourMaximumMois from "./scripts/maxmois";
+import weekNumber from "./scripts/weeknumber";
+import validateDate from "./scripts/validatedate";
+import daysFromWeekNumber from "./scripts/daysfromweeknumber";
+import dayNameFromDate from "./scripts/daynamefromdate";
+import maxMonth from "./scripts/maxmois";
 
-// Exports des fonctions
+// Exports des fonctions avec noms uniformisés
 export { feries };
 export { vacances };
-export { numeroSemaine };
-export { validationDate };
-export { joursDeSemaine };
-export { nomDuJour };
-export { jourMaximumMois };
+export { weekNumber };
+export { validateDate };
+export { daysFromWeekNumber };
+export { dayNameFromDate };
+export { maxMonth };
+
+// Exports avec anciens noms pour compatibilité
+export { weekNumber as numeroSemaine };
+export { validateDate as validationDate };
+export { daysFromWeekNumber as joursDeSemaine };
+export { dayNameFromDate as nomDuJour };
+export { maxMonth as jourMaximumMois };
 
 // Exports des informations du package
 export const version: string = packageJson.version;

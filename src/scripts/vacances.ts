@@ -1,24 +1,8 @@
 import fetch from "node-fetch";
 import ms from "@kamkam1_0/ms";
-import { ReponseAPI } from "../types";
+import { ApiResponse, VacanceData, VacanceDate, ZoneVacances, MonthConverter } from "../types";
 
-interface VacanceDate {
-    debut?: number;
-    dateDebut?: Date;
-    fin?: number;
-    dateFin?: Date;
-    dureeTexte?: string;
-    duree?: number;
-    zones: string[];
-    end?: number;
-}
-
-interface VacanceData {
-    name: string;
-    dates: VacanceDate[];
-}
-
-interface DatesData {
+interface ParsedDateData {
     dayBegin: string;
     monthBegin: string;
     yearBegin: string;
@@ -27,7 +11,7 @@ interface DatesData {
     yearEnd?: string;
 }
 
-const converter: { [key: string]: string } = {
+const monthConverter: MonthConverter = {
     'janvier': '01',
     'février': '02',
     'mars': '03',
@@ -42,166 +26,219 @@ const converter: { [key: string]: string } = {
     'décembre': '12',
 };
 
-function getDatesData(rawData: string, splittedRawData: string[]): DatesData {
-    let datesData: DatesData;
+/**
+ * Valide la zone de vacances scolaires
+ * @param zone - Zone à valider
+ * @returns Zone normalisée ou null si invalide
+ */
+const validateZone = (zone: string | null): ZoneVacances | null => {
+    if (!zone) return null;
+    
+    const normalizedZone = String(zone).toUpperCase() as ZoneVacances;
+    const validZones: ZoneVacances[] = ['A', 'B', 'C', 'CORSE'];
+    
+    return validZones.includes(normalizedZone) ? normalizedZone : null;
+};
+
+/**
+ * Parse les données de date à partir du texte brut
+ * @param rawData - Données brutes
+ * @param splittedData - Données divisées
+ * @returns Données de date parsées
+ */
+const parseDateData = (rawData: string, splittedData: string[]): ParsedDateData => {
+    const padDay = (day: string): string => day.length === 1 ? `0${day}` : day;
+    
     if (rawData.includes('Du')) {
-        if (splittedRawData.length === 10) {
-            datesData = {
-                dayBegin: splittedRawData[2].length === 1 ? '0' + splittedRawData[2] : splittedRawData[2],
-                monthBegin: converter[splittedRawData[3]],
-                yearBegin: splittedRawData[4],
-                dayEnd: splittedRawData[7].length === 1 ? '0' + splittedRawData[7] : splittedRawData[7],
-                monthEnd: converter[splittedRawData[8]],
-                yearEnd: splittedRawData[9]
+        if (splittedData.length === 10) {
+            return {
+                dayBegin: padDay(splittedData[2]),
+                monthBegin: monthConverter[splittedData[3]],
+                yearBegin: splittedData[4],
+                dayEnd: padDay(splittedData[7]),
+                monthEnd: monthConverter[splittedData[8]],
+                yearEnd: splittedData[9]
             };
         } else {
-            datesData = {
-                dayBegin: splittedRawData[2].length === 1 ? '0' + splittedRawData[2] : splittedRawData[2],
-                monthBegin: converter[splittedRawData[3]],
-                yearBegin: splittedRawData[8],
-                dayEnd: splittedRawData[6].length === 1 ? '0' + splittedRawData[6] : splittedRawData[6],
-                monthEnd: converter[splittedRawData[7]],
-                yearEnd: splittedRawData[8]
+            return {
+                dayBegin: padDay(splittedData[2]),
+                monthBegin: monthConverter[splittedData[3]],
+                yearBegin: splittedData[8],
+                dayEnd: padDay(splittedData[6]),
+                monthEnd: monthConverter[splittedData[7]],
+                yearEnd: splittedData[8]
             };
         }
     } else {
-        datesData = {
-            dayBegin: splittedRawData[1].length === 1 ? '0' + splittedRawData[1] : splittedRawData[1],
-            monthBegin: converter[splittedRawData[2]],
-            yearBegin: splittedRawData[3],
+        return {
+            dayBegin: padDay(splittedData[1]),
+            monthBegin: monthConverter[splittedData[2]],
+            yearBegin: splittedData[3],
         };
     }
-    
-    return datesData;
-}
+};
+
+/**
+ * Crée un objet Date sécurisé
+ * @param year - Année
+ * @param month - Mois (format MM)
+ * @param day - Jour (format DD)
+ * @returns Date ou null si invalide
+ */
+const createSafeDate = (year: string, month: string, day: string): Date | null => {
+    try {
+        const date = new Date(`${year}-${month}-${day}T02:00:00.000Z`);
+        return isNaN(date.getTime()) ? null : date;
+    } catch {
+        return null;
+    }
+};
+
+/**
+ * Extrait et nettoie les données HTML
+ * @param htmlData - Données HTML brutes
+ * @returns Données nettoyées ou null si erreur
+ */
+const extractCleanData = (htmlData: string): string[] | null => {
+    try {
+        const sections = htmlData.split('div class="fr-my-6w fr-');
+        if (sections.length < 2) return null;
+        
+        const rawDataToHandle = sections[1].split('rowspan="1"');
+        
+        const firstIndex = rawDataToHandle.findIndex((text: string) => text.includes('class="fr-sr-only'));
+        if (firstIndex === -1) return null;
+        
+        const firstVersionData = rawDataToHandle.slice(firstIndex + 1);
+        const secondIndex = firstVersionData.findIndex((text: string) => text.includes('class="fr-sr-only'));
+        if (secondIndex === -1) return null;
+        
+        const secondVersionData = firstVersionData.slice(0, secondIndex + 1);
+        
+        return secondVersionData
+            .filter((rawData: string) => rawData.includes('</p>'))
+            .map((rawData: string) => {
+                const parts = rawData.split('</p>')[0].split('<p>');
+                return parts.length > 1 ? parts[1] : '';
+            })
+            .filter(data => data.length > 0);
+    } catch {
+        return null;
+    }
+};
 
 /**
  * Récupère les vacances scolaires pour une zone donnée
  * @param zone - La zone pour laquelle récupérer les vacances (A, B, C, ou Corse)
  * @returns Promise contenant les vacances ou une erreur
  */
-const vacances = async (zone: string | null = null): Promise<ReponseAPI<VacanceData[]>> => {
-    if (zone) {
-        zone = String(zone).toUpperCase();
-        if (!['A', 'B', 'C', 'CORSE'].includes(zone.toUpperCase())) {
-            return { etat: false, erreur: 'Zone invalide' };
-        }
+const vacances = async (zone: string | null = null): Promise<ApiResponse<VacanceData[]>> => {
+    const validatedZone = zone ? validateZone(zone) : null;
+    
+    if (zone && !validatedZone) {
+        return { etat: false, erreur: 'Zone invalide. Zones acceptées: A, B, C, CORSE' };
     }
-
-    let data: any;
 
     try {
         const response = await fetch('https://www.service-public.fr/particuliers/vosdroits/F31952');
-        data = await response.text();
-    } catch (err) {
-        return { etat: false, erreur: "Erreur pour obtenir les données" };
-    }
-    
-    let rawDataToHandle = data
-        .split('div class="fr-my-6w fr-')[1]
-        .split('rowspan="1"');
-
-    let firstVersionDataToHandle = rawDataToHandle
-        .splice(rawDataToHandle.findIndex((rawText: string) => rawText.includes('class="fr-sr-only')) + 1, rawDataToHandle.length - 1);
-
-    let secondVersionDataToHandle = firstVersionDataToHandle
-        .splice(0, firstVersionDataToHandle.findIndex((rawText: string) => rawText.includes('class="fr-sr-only')) + 1);
-
-    let dataToHandle = secondVersionDataToHandle
-        .filter((rawData: string) => rawData.includes('</p>'))
-        .map((rawData: string) => {
-            return rawData
-                .split('</p>')[0]
-                .split('<p>')[1];
-        });
-
-    let zones = dataToHandle
-        .slice(0, 4)
-        .map((zoneData: string) => {
-            if (zoneData.includes(' ')) {
-                return zoneData.split(' ')[1];
-            }
-            return zoneData;
-        });
-
-    let dataToHandleWithoutZones = dataToHandle.slice(4);
-    let referenceYear = new Date(Date.now()).getFullYear();
-    const yearsToAnalyse = [
-        referenceYear - 1,
-        referenceYear,
-        referenceYear + 1,
-    ];
-
-    let definitiveData: VacanceData[] = [];
-    let lastHolidays: VacanceData = { name: '', dates: [] };
-
-    dataToHandleWithoutZones.forEach((rawData: string) => {
-        if (yearsToAnalyse.find(year => rawData.includes(year.toString()))) {
-            let rightDate = rawData.split('<sup></sup>');
-            let processedDate: string;
-            if (rightDate.length === 1) {
-                processedDate = rightDate[0];
-            } else {
-                processedDate = rightDate.join('');
-            }
-
-            const splittedRightDate = processedDate.split(' ');
-
-            let datesData = getDatesData(processedDate, splittedRightDate);
-            
-            let dateDebut = new Date(`${datesData.yearBegin}-${datesData.monthBegin}-${datesData.dayBegin}T02:00:00.000Z`);
-            let debut = Date.parse(dateDebut.toString());
-            
-            if (datesData.dayEnd) {
-                let dateFin = new Date(`${datesData.yearEnd}-${datesData.monthEnd}-${datesData.dayEnd}T02:00:00.000Z`);
-                let fin = Date.parse(dateFin.toString());
-                let duree = fin - debut;
-                let dureeTexte = ms(duree).trim();
-                lastHolidays.dates.push({ debut, dateDebut, fin, dateFin, dureeTexte, duree, zones: [] });
-            } else if (lastHolidays.name?.includes('Rentrée')) {
-                lastHolidays.dates.push({ end: debut, dateFin: dateDebut, zones: [] });
-            } else {
-                lastHolidays.dates.push({ debut, dateDebut, zones: [] });
-            }
-        } else {
-            if (lastHolidays.name) {
-                definitiveData.push(lastHolidays);
-            }
-
-            lastHolidays = {
-                name: rawData,
-                dates: []
-            };
+        const htmlData = await response.text();
+        
+        const cleanData = extractCleanData(htmlData);
+        if (!cleanData) {
+            return { etat: false, erreur: "Impossible d'extraire les données du site" };
         }
-    });
-    definitiveData.push(lastHolidays);
-
-    definitiveData.forEach(definitiveRawData => {
-        if (definitiveRawData.dates.length === 1) {
-            definitiveRawData.dates[0].zones.push(...zones);
-        } else if (definitiveRawData.dates.length === 2) {
-            definitiveRawData.dates[0].zones.push(...zones.filter((z: string) => z.toLowerCase() !== 'corse'));
-            definitiveRawData.dates[1].zones.push(...zones.filter((z: string) => z.toLowerCase() === 'corse'));
-        } else {
-            definitiveRawData.dates.forEach(date => {
-                date.zones.push(zones[definitiveRawData.dates.indexOf(date)]);
-            });
-        }
-    });
-
-    if (zone) {
-        definitiveData = definitiveData.map(holidays => {
-            holidays.dates = holidays.dates.filter(holidayDate => {
-                return holidayDate.zones.find(zoneFind => zoneFind.toLowerCase() === zone!.toLowerCase());
-            });
-            return holidays;
+        
+        // Extraction des zones (4 premiers éléments)
+        const zones = cleanData.slice(0, 4).map((zoneData: string) => {
+            return zoneData.includes(' ') ? zoneData.split(' ')[1] : zoneData;
         });
+        
+        const holidayData = cleanData.slice(4);
+        const currentYear = new Date().getFullYear();
+        const yearsToAnalyze = [currentYear - 1, currentYear, currentYear + 1];
+        
+        const vacancesList: VacanceData[] = [];
+        let currentHoliday: VacanceData = { name: '', dates: [] };
+        
+        for (const rawData of holidayData) {
+            const hasYear = yearsToAnalyze.some(year => rawData.includes(year.toString()));
+            
+            if (hasYear) {
+                const processedDate = rawData.replace(/<sup><\/sup>/g, '');
+                const splittedDate = processedDate.split(' ');
+                const dateData = parseDateData(processedDate, splittedDate);
+                
+                const startDate = createSafeDate(dateData.yearBegin, dateData.monthBegin, dateData.dayBegin);
+                if (!startDate) continue;
+                
+                const vacanceDate: VacanceDate = {
+                    debut: startDate.getTime(),
+                    dateDebut: startDate,
+                    zones: []
+                };
+                
+                if (dateData.dayEnd && dateData.monthEnd && dateData.yearEnd) {
+                    const endDate = createSafeDate(dateData.yearEnd, dateData.monthEnd, dateData.dayEnd);
+                    if (endDate) {
+                        vacanceDate.fin = endDate.getTime();
+                        vacanceDate.dateFin = endDate;
+                        vacanceDate.duree = endDate.getTime() - startDate.getTime();
+                        vacanceDate.dureeTexte = ms(vacanceDate.duree).trim();
+                    }
+                } else if (currentHoliday.name?.includes('Rentrée')) {
+                    vacanceDate.end = startDate.getTime();
+                    vacanceDate.dateFin = startDate;
+                    delete vacanceDate.debut;
+                    delete vacanceDate.dateDebut;
+                }
+                
+                currentHoliday.dates.push(vacanceDate);
+            } else {
+                if (currentHoliday.name) {
+                    vacancesList.push(currentHoliday);
+                }
+                currentHoliday = { name: rawData, dates: [] };
+            }
+        }
+        
+        if (currentHoliday.name) {
+            vacancesList.push(currentHoliday);
+        }
+        
+        // Attribution des zones aux dates
+        vacancesList.forEach(holiday => {
+            if (holiday.dates.length === 1) {
+                holiday.dates[0].zones.push(...zones);
+            } else if (holiday.dates.length === 2) {
+                holiday.dates[0].zones.push(...zones.filter(z => z.toLowerCase() !== 'corse'));
+                holiday.dates[1].zones.push(...zones.filter(z => z.toLowerCase() === 'corse'));
+            } else {
+                holiday.dates.forEach((date, index) => {
+                    if (zones[index]) {
+                        date.zones.push(zones[index]);
+                    }
+                });
+            }
+        });
+        
+        // Filtrage par zone si spécifiée
+        let filteredData = vacancesList;
+        if (validatedZone) {
+            filteredData = vacancesList.map(holiday => ({
+                ...holiday,
+                dates: holiday.dates.filter(date => 
+                    date.zones.some(z => z.toLowerCase() === validatedZone.toLowerCase())
+                )
+            })).filter(holiday => holiday.dates.length > 0);
+        }
+        
+        return { etat: true, reponse: filteredData };
+    } catch (error) {
+        return { 
+            etat: false, 
+            erreur: `Erreur lors de la récupération des vacances: ${error instanceof Error ? error.message : 'Erreur inconnue'}` 
+        };
     }
-    
-    return {
-        etat: true, 
-        reponse: definitiveData
-    };
 };
 
 export default vacances;

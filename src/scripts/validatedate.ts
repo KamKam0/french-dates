@@ -1,73 +1,97 @@
 import * as config from "../config.json";
-import { MoisInfo } from "../types";
+import { MoisInfo, ValidationResult, MonthConverter } from "../types";
 
-interface ValidationResult {
-    etat: boolean;
-    erreur?: string;
-}
+/**
+ * Vérifie si une année est bissextile
+ * @param year - L'année à vérifier
+ * @returns true si l'année est bissextile, false sinon
+ */
+const isLeapYear = (year: number): boolean => {
+    return (year % 4 === 0 && year % 100 !== 0) || (year % 400 === 0);
+};
 
 /**
  * Valide une date au format DD/MM/YYYY
  * @param date - Date à valider au format DD/MM/YYYY
  * @returns Objet indiquant si la date est valide ou non
  */
-const validatedate = (date: string): ValidationResult => {
-    if (!date) return { etat: false, erreur: "Aucune date fournie" };
-    if (!date.includes("/")) return { etat: false, erreur: "Aucun / entre les données" };
+const validateDate = (date: string): ValidationResult => {
+    if (!date) {
+        return { etat: false, erreur: "Aucune date fournie" };
+    }
+    
+    if (!date.includes("/")) {
+        return { etat: false, erreur: "Format de date invalide - utilisez DD/MM/YYYY" };
+    }
     
     const dateParts = date.split("/");
-    if (dateParts.length !== 3) return { etat: false, erreur: "La date doit contenir 2 / et 3 nombres" };
-    
-    for (let i = 0; i < dateParts.length; i++) {
-        const value = dateParts[i];
-        if (isNaN(Number(value))) return { etat: false, erreur: "Un des strings entre les / n'est pas un nombre" };
-        
-        if (i === 0) { // jour
-            const dayValue = Number(value);
-            if (dayValue < 1 || dayValue > 31) return { etat: false, erreur: "La valeur du jour n'est pas inclue entre 1 et 31" };
-        }
-        if (i === 1) { // mois
-            const monthValue = Number(value);
-            if (monthValue < 1 || monthValue > 12) return { etat: false, erreur: "La valeur du mois n'est pas inclue entre 1 et 12" };
-        }
-        if (i === 2) { // année
-            if (value.length !== 4) return { etat: false, erreur: "L'année n'est pas un string de 4 caractères" };
-        }
+    if (dateParts.length !== 3) {
+        return { etat: false, erreur: "La date doit contenir exactement 2 '/' et 3 parties" };
     }
     
-    const table: MoisInfo[] = config.maxMois;
-    const day = dateParts[0];
-    const month = dateParts[1];
-    const year = dateParts[2];
+    const [dayStr, monthStr, yearStr] = dateParts;
     
-    if (month !== "02") {
-        const monthInfo = table.find(e => e.mois === Number(month));
-        if (monthInfo && monthInfo.numero < Number(day)) {
-            return { etat: false, erreur: "Le mois associé au jour est incorrect" };
+    // Validation des nombres
+    const day = Number(dayStr);
+    const month = Number(monthStr);
+    const year = Number(yearStr);
+    
+    if (isNaN(day) || isNaN(month) || isNaN(year)) {
+        return { etat: false, erreur: "Toutes les parties de la date doivent être des nombres" };
+    }
+    
+    // Validation de l'année
+    if (yearStr.length !== 4 || year < 1000 || year > 9999) {
+        return { etat: false, erreur: "L'année doit être un nombre à 4 chiffres" };
+    }
+    
+    // Validation du mois
+    if (month < 1 || month > 12) {
+        return { etat: false, erreur: "Le mois doit être compris entre 1 et 12" };
+    }
+    
+    // Validation du jour
+    if (day < 1 || day > 31) {
+        return { etat: false, erreur: "Le jour doit être compris entre 1 et 31" };
+    }
+    
+    // Validation spécifique par mois
+    const monthsInfo: MoisInfo[] = config.maxMois;
+    
+    if (month === 2) {
+        // Février - gestion des années bissextiles
+        const maxDaysInFebruary = isLeapYear(year) ? 29 : 28;
+        if (day > maxDaysInFebruary) {
+            return { 
+                etat: false, 
+                erreur: `Février ${year} ne peut pas avoir plus de ${maxDaysInFebruary} jours` 
+            };
         }
     } else {
-        let numberOfDays = 28;
-        if (!(Number(year) % 4)) {
-            numberOfDays = 29;
-        }
-        if (numberOfDays < Number(day)) {
-            return { etat: false, erreur: "Le mois associé au jour est incorrect" };
+        // Autres mois
+        const monthInfo = monthsInfo.find(m => m.mois === month);
+        if (monthInfo && day > monthInfo.numero) {
+            return { 
+                etat: false, 
+                erreur: `${monthInfo.nom} ne peut pas avoir plus de ${monthInfo.numero} jours` 
+            };
         }
     }
     
-    const convertermonths: { [key: string]: string } = {};
-    table.forEach(moisFinded => {
-        const monthKey = String(moisFinded.mois).length === 1 ? `0${moisFinded.mois}` : String(moisFinded.mois);
-        convertermonths[monthKey] = moisFinded.moisAnglais;
+    // Validation finale avec l'objet Date
+    const monthConverter: MonthConverter = {};
+    monthsInfo.forEach(monthInfo => {
+        const monthKey = monthInfo.mois.toString().padStart(2, '0');
+        monthConverter[monthKey] = monthInfo.moisAnglais;
     });
     
-    const firstdate = new Date(`${day} ${convertermonths[month]} ${year}`);
+    const testDate = new Date(`${dayStr} ${monthConverter[monthStr.padStart(2, '0')]} ${yearStr}`);
     
-    if (String(firstdate) === "Invalid Date") {
-        return { etat: false, erreur: "La date est incorrecte" };
+    if (isNaN(testDate.getTime())) {
+        return { etat: false, erreur: "Date invalide" };
     }
     
     return { etat: true };
 };
 
-export default validatedate;
+export default validateDate;

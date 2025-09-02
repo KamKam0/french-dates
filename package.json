@@ -3,7 +3,6 @@
   "version": "1.2.6",
   "description": "",
   "main": "./dist/index.js",
-  "type": "module",
   "types": "./dist/index.d.ts",
   "keywords": [
     "dates",
@@ -16,7 +15,8 @@
   ],
   "scripts": {
     "build": "tsc",
-    "lint": "eslint . --ext .ts,.tsx"
+    "lint": "eslint src/**/*.ts",
+    "lint:fix": "eslint src/**/*.ts --fix"
   },
   "repository": {
     "type": "git",
@@ -38,6 +38,7 @@
     "@types/node": "^24.3.0",
     "@typescript-eslint/eslint-plugin": "^8.39.1",
     "@typescript-eslint/parser": "^8.39.1",
+    "eslint": "^9.0.0",
     "eslint-define-config": "^2.1.0"
   },
   "engines": {
