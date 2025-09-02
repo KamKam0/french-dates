@@ -1,4 +1,4 @@
-const moduleIndex = require('./src/index')
+const moduleIndex = require('./dist/index')
 
 let validationDatePostiveTest = moduleIndex.validationDate('01/01/2020')
 console.log('validationDatePostiveTest: ' + validationDatePostiveTest.etat)
@@ -58,3 +58,5 @@ moduleIndex.feries('metropole')
 })
 .catch(err => console.log('feriesNegativeTest: failed'))
 console.log()
+
+
